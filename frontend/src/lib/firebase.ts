@@ -16,7 +16,10 @@ const firebaseConfig = {
     "AIzaSyAKexkOxO8HzuCv8VgQWDYCQ9-p6ZuuRf4",
   authDomain:
     import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ||
-    "shwayfit-f7f0b.firebaseapp.com",
+    // Firebase Hosting serves /__/auth on the production custom domain. Using
+    // that same origin keeps redirect state in first-party storage instead of
+    // losing it while crossing between shwayfit.app and firebaseapp.com.
+    "shwayfit.app",
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "shwayfit-f7f0b",
   appId:
     import.meta.env.VITE_FIREBASE_APP_ID ||
