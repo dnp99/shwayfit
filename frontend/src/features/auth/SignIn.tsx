@@ -31,8 +31,15 @@ export function SignIn() {
     let active = true
     let unsubscribe = () => {}
     restoreFirebaseAuthSession()
-      .then(() => {
+      .then(async () => {
         const auth = getFirebaseAuth()
+        // Firebase's redirect resolver must consume its pending result before
+        // an auth observer initializes a no-user state on the return page.
+        const redirectResult = await getRedirectResult(auth)
+        if (redirectResult?.user) {
+          await completeSignIn(redirectResult.user)
+          return
+        }
         unsubscribe = onAuthStateChanged(auth, (user) => {
           if (!active) return
           if (!user) {
@@ -44,16 +51,12 @@ export function SignIn() {
             if (active) setError(caught instanceof Error ? caught.message : 'Sign-in failed. Please try again.')
           }).finally(() => { if (active) setIsCheckingRedirect(false) })
         })
-        return getRedirectResult(auth).then((result) => {
-          if (!active || !result?.user) return
-          return completeSignIn(result.user).catch((caught: unknown) => {
-            isCompletingSignIn.current = false
-            if (active) setError(caught instanceof Error ? caught.message : 'Sign-in failed. Please try again.')
-          }).finally(() => { if (active) setIsCheckingRedirect(false) })
-        })
       })
       .catch((caught: unknown) => {
+        isCompletingSignIn.current = false
         if (active) setError(caught instanceof Error ? caught.message : 'Sign-in failed. Please try again.')
+      }).finally(() => {
+        if (active) setIsCheckingRedirect(false)
       })
     return () => { active = false; unsubscribe() }
   }, [completeSignIn])

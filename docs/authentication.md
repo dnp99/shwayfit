@@ -39,3 +39,5 @@ The sign-in page is available at `/sign-in`. It uses Firebase's same-tab Google 
 Production uses `shwayfit.app` as Firebase's `authDomain`. Firebase Hosting serves its reserved `/__/auth/*` helper routes on that custom domain, allowing the redirect state to remain first-party. Local development may set `VITE_FIREBASE_AUTH_DOMAIN=shwayfit-f7f0b.firebaseapp.com` in `frontend/.env.local`.
 
 Firebase Auth is initialized with the same persistence store selected on the sign-in page: browser-session persistence by default, or local persistence for a trusted personal device. This selection happens before Firebase initializes because the Google redirect result is saved in that store and must be restored from the same store after the page returns.
+
+On the return page, ShwayFit consumes Firebase's pending redirect result before registering its normal auth-state observer. This ordering prevents an initial anonymous observer event from competing with the completed Google redirect handoff.
