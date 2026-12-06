@@ -2,6 +2,7 @@ import { type FirebaseApp, getApp, getApps, initializeApp } from "firebase/app";
 import {
   type Auth,
   browserLocalPersistence,
+  browserPopupRedirectResolver,
   browserSessionPersistence,
   indexedDBLocalPersistence,
   initializeAuth,
@@ -51,6 +52,9 @@ export function getFirebaseAuth(): Auth {
       browserLocalPersistence,
       browserSessionPersistence,
     ],
+    // initializeAuth does not install the browser resolver that getAuth uses
+    // by default. Google popup and redirect flows both depend on it.
+    popupRedirectResolver: browserPopupRedirectResolver,
   });
   return cachedAuth;
 }
