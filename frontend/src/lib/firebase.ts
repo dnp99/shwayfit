@@ -4,7 +4,6 @@ import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
   browserSessionPersistence,
-  indexedDBLocalPersistence,
   initializeAuth,
   setPersistence,
   signOut,
@@ -40,21 +39,16 @@ function getFirebaseApp(): FirebaseApp {
 // Firebase configuration is public browser metadata. Authentication and API
 // authorization still depend on a signed Firebase ID token.
 //
-// Persistence is specified here, at Auth initialization, rather than via a
-// later setPersistence() call. Firebase's SDK begins hydrating auth state
-// from storage the moment the Auth instance is created; a setPersistence()
-// call issued afterward can race that hydration and win before it finds an
-// existing session, leaving currentUser stuck at null even though the
-// session is sitting in storage. Passing an ordered persistence array here
-// makes hydration itself check all three backends, removing the race.
+// Firebase saves Google redirect state in the configured persistence store.
+// Pick the trainer's selected store before Auth initializes; an ordered
+// fallback array can select IndexedDB on the return visit while the redirect
+// result was written to session storage, making Firebase report no user.
 export function getFirebaseAuth(): Auth {
   if (cachedAuth) return cachedAuth;
   cachedAuth = initializeAuth(getFirebaseApp(), {
-    persistence: [
-      indexedDBLocalPersistence,
-      browserLocalPersistence,
-      browserSessionPersistence,
-    ],
+    persistence: isTrustedDevice()
+      ? browserLocalPersistence
+      : browserSessionPersistence,
     // initializeAuth does not install the browser resolver that getAuth uses
     // by default. Google popup and redirect flows both depend on it.
     popupRedirectResolver: browserPopupRedirectResolver,
@@ -116,9 +110,7 @@ export async function endFirebaseAuthSession() {
   await signOut(getFirebaseAuth());
 }
 
-// Persistence itself is now set once, at Auth initialization (see getFirebaseAuth).
-// This function's remaining job is just the 24-hour expiry check: if a previous
-// session has passed its absolute deadline, sign it out before the app trusts it.
+// This checks the 24-hour expiry before the app trusts a restored Firebase session.
 export async function restoreFirebaseAuthSession() {
   if (sessionRestore) return sessionRestore;
   sessionRestore = (async () => {
