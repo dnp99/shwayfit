@@ -1,4 +1,4 @@
-import { getRedirectResult, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, type User } from 'firebase/auth'
+import { getRedirectResult, GoogleAuthProvider, onAuthStateChanged, signInWithRedirect, type User } from 'firebase/auth'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ThemeToggle } from '../../components/ThemeToggle'
 import { beginFirebaseAuthSession, configureFirebaseAuthPersistence, getFirebaseAuth, restoreFirebaseAuthSession } from '../../lib/firebase'
@@ -8,7 +8,6 @@ export function SignIn() {
   const [isSigningIn, setIsSigningIn] = useState(false)
   const [isCheckingRedirect, setIsCheckingRedirect] = useState(true)
   const [isTrustedDevice, setIsTrustedDevice] = useState(false)
-  const isInteractiveSignIn = useRef(false)
   const isCompletingSignIn = useRef(false)
   const completeSignIn = useCallback(async (user: User) => {
     if (isCompletingSignIn.current) return
@@ -40,15 +39,18 @@ export function SignIn() {
             setIsCheckingRedirect(false)
             return
           }
-          // A popup result is completed directly below. Ignoring the parallel
-          // observer event prevents two competing handoffs from the same sign-in.
-          if (isInteractiveSignIn.current) return
           void completeSignIn(user).catch((caught: unknown) => {
             isCompletingSignIn.current = false
             if (active) setError(caught instanceof Error ? caught.message : 'Sign-in failed. Please try again.')
           }).finally(() => { if (active) setIsCheckingRedirect(false) })
         })
-        return getRedirectResult(auth)
+        return getRedirectResult(auth).then((result) => {
+          if (!active || !result?.user) return
+          return completeSignIn(result.user).catch((caught: unknown) => {
+            isCompletingSignIn.current = false
+            if (active) setError(caught instanceof Error ? caught.message : 'Sign-in failed. Please try again.')
+          }).finally(() => { if (active) setIsCheckingRedirect(false) })
+        })
       })
       .catch((caught: unknown) => {
         if (active) setError(caught instanceof Error ? caught.message : 'Sign-in failed. Please try again.')
@@ -59,27 +61,16 @@ export function SignIn() {
   async function signIn() {
     setError(null)
     setIsSigningIn(true)
-    isInteractiveSignIn.current = true
     try {
       const auth = getFirebaseAuth()
       await configureFirebaseAuthPersistence(isTrustedDevice)
-      try {
-        const credential = await signInWithPopup(auth, new GoogleAuthProvider())
-        // Do not wait for a second auth-state notification. Some browsers
-        // close Firebase's popup before React receives that notification.
-        await completeSignIn(credential.user)
-      } catch (caught) {
-        if (typeof caught === 'object' && caught !== null && 'code' in caught && caught.code === 'auth/popup-blocked') {
-          await signInWithRedirect(auth, new GoogleAuthProvider())
-          return
-        }
-        throw caught
-      }
+      // Same-tab redirects are stable across Safari, Chrome, and mobile
+      // browsers; popup completion can be interrupted by opener policies.
+      await signInWithRedirect(auth, new GoogleAuthProvider())
     } catch (caught) {
       isCompletingSignIn.current = false
       setError(caught instanceof Error ? caught.message : 'Sign-in failed. Please try again.')
     } finally {
-      isInteractiveSignIn.current = false
       setIsSigningIn(false)
     }
   }
