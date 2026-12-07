@@ -1,9 +1,11 @@
 import { getRedirectResult, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, type User } from 'firebase/auth'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { ThemeToggle } from '../../components/ThemeToggle'
 import { beginFirebaseAuthSession, configureFirebaseAuthPersistence, getFirebaseAuth, restoreFirebaseAuthSession } from '../../lib/firebase'
 
 export function SignIn() {
+  const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   const [isSigningIn, setIsSigningIn] = useState(false)
   const [isCheckingRedirect, setIsCheckingRedirect] = useState(true)
@@ -21,11 +23,11 @@ export function SignIn() {
     }
     await response.json()
     beginFirebaseAuthSession()
-    // Firebase's popup can resolve after the original React tree has started
-    // unmounting. A same-origin navigation makes the authenticated handoff
-    // reliable across popup and redirect flows.
-    window.location.replace('/clients')
-  }, [])
+    // Keep the existing Firebase Auth instance alive through the handoff. A
+    // document reload can observe the persistence store before it has flushed
+    // the new Google session and incorrectly return the trainer to sign-in.
+    navigate('/clients', { replace: true })
+  }, [navigate])
 
   useEffect(() => {
     let active = true
