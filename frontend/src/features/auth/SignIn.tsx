@@ -1,8 +1,22 @@
-import { getRedirectResult, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, type User } from 'firebase/auth'
+import { type Auth, getRedirectResult, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, type User } from 'firebase/auth'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ThemeToggle } from '../../components/ThemeToggle'
 import { beginFirebaseAuthSession, configureFirebaseAuthPersistence, getFirebaseAuth, restoreFirebaseAuthSession } from '../../lib/firebase'
+
+function waitForAuthenticatedUser(auth: Auth, expectedUser: User) {
+  return new Promise<void>((resolve) => {
+    let unsubscribe: (() => void) | undefined
+    let resolved = false
+    unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      if (currentUser?.uid !== expectedUser.uid) return
+      resolved = true
+      unsubscribe?.()
+      resolve()
+    })
+    if (resolved) unsubscribe()
+  })
+}
 
 export function SignIn() {
   const navigate = useNavigate()
@@ -10,6 +24,7 @@ export function SignIn() {
   const [isSigningIn, setIsSigningIn] = useState(false)
   const [isCheckingRedirect, setIsCheckingRedirect] = useState(true)
   const [isTrustedDevice, setIsTrustedDevice] = useState(false)
+  const isInteractiveSignIn = useRef(false)
   const isCompletingSignIn = useRef(false)
   const completeSignIn = useCallback(async (user: User) => {
     if (isCompletingSignIn.current) return
@@ -48,6 +63,9 @@ export function SignIn() {
             setIsCheckingRedirect(false)
             return
           }
+          // Popup completion below waits for the same state transition before
+          // navigating. Avoid two competing handoffs for one Google result.
+          if (isInteractiveSignIn.current) return
           void completeSignIn(user).catch((caught: unknown) => {
             isCompletingSignIn.current = false
             if (active) setError(caught instanceof Error ? caught.message : 'Sign-in failed. Please try again.')
@@ -66,6 +84,7 @@ export function SignIn() {
   async function signIn() {
     setError(null)
     setIsSigningIn(true)
+    isInteractiveSignIn.current = true
     try {
       const auth = getFirebaseAuth()
       await configureFirebaseAuthPersistence(isTrustedDevice)
@@ -75,6 +94,10 @@ export function SignIn() {
       // fallback only for browsers or content blockers that prevent popups.
       try {
         const credential = await signInWithPopup(auth, provider)
+        // A popup result supplies a User before the shared Auth instance has
+        // always notified new route subscribers. Wait for that notification so
+        // the authenticated route cannot immediately observe `null` and loop.
+        await waitForAuthenticatedUser(auth, credential.user)
         await completeSignIn(credential.user)
       } catch (popupError: unknown) {
         if (typeof popupError === 'object' && popupError !== null && 'code' in popupError && popupError.code === 'auth/popup-blocked') {
@@ -87,6 +110,7 @@ export function SignIn() {
       isCompletingSignIn.current = false
       setError(caught instanceof Error ? caught.message : 'Sign-in failed. Please try again.')
     } finally {
+      isInteractiveSignIn.current = false
       setIsSigningIn(false)
     }
   }
