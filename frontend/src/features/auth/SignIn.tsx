@@ -1,4 +1,4 @@
-import { getRedirectResult, GoogleAuthProvider, onAuthStateChanged, signInWithRedirect, type User } from 'firebase/auth'
+import { getRedirectResult, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, type User } from 'firebase/auth'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ThemeToggle } from '../../components/ThemeToggle'
 import { beginFirebaseAuthSession, configureFirebaseAuthPersistence, getFirebaseAuth, restoreFirebaseAuthSession } from '../../lib/firebase'
@@ -67,9 +67,20 @@ export function SignIn() {
     try {
       const auth = getFirebaseAuth()
       await configureFirebaseAuthPersistence(isTrustedDevice)
-      // Same-tab redirects are stable across Safari, Chrome, and mobile
-      // browsers; popup completion can be interrupted by opener policies.
-      await signInWithRedirect(auth, new GoogleAuthProvider())
+      const provider = new GoogleAuthProvider()
+      // The helper now runs on our first-party Hosting domain, which lets the
+      // popup hand its Firebase session back to this page. Redirect remains a
+      // fallback only for browsers or content blockers that prevent popups.
+      try {
+        const credential = await signInWithPopup(auth, provider)
+        await completeSignIn(credential.user)
+      } catch (popupError: unknown) {
+        if (typeof popupError === 'object' && popupError !== null && 'code' in popupError && popupError.code === 'auth/popup-blocked') {
+          await signInWithRedirect(auth, provider)
+          return
+        }
+        throw popupError
+      }
     } catch (caught) {
       isCompletingSignIn.current = false
       setError(caught instanceof Error ? caught.message : 'Sign-in failed. Please try again.')
