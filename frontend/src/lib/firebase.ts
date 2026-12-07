@@ -97,8 +97,11 @@ export async function configureFirebaseAuthPersistence(trusted: boolean) {
 
 // The 24-hour deadline is absolute rather than activity-based. It protects a
 // forgotten open workspace without silently extending a sensitive session.
-export function beginFirebaseAuthSession() {
-  if (sessionExpiresAt() !== null) return;
+export function beginFirebaseAuthSession({ reset = false } = {}) {
+  // A new interactive Google sign-in can follow an expired browser deadline.
+  // Replace that stale deadline, but never renew a session merely because the
+  // application restored it after a refresh.
+  if (!reset && sessionExpiresAt() !== null) return;
   sessionStorageFor(isTrustedDevice()).setItem(
     sessionExpiryKey,
     String(Date.now() + maxSessionAgeMs),

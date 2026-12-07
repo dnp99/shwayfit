@@ -30,7 +30,7 @@ The application provides **Sign out** in navigation and Settings. Settings also 
 
 ## Google sign-in
 
-On a refresh, the application waits for Firebase to restore the selected Firebase session persistence before deciding whether the trainer must sign in again. The React route guard improves navigation only; it does not replace server-side Firebase token, organization membership, role, or client-assignment checks.
+On a refresh, the application waits for Firebase to restore the selected Firebase session persistence before deciding whether the trainer must sign in again. A successful interactive Google sign-in always replaces any stale browser expiry metadata with a new 24-hour deadline; ordinary refreshes do not extend that deadline. The React route guard improves navigation only; it does not replace server-side Firebase token, organization membership, role, or client-assignment checks.
 
 The POC uses Google sign-in only. Email/password, phone authentication, and client sign-in are not enabled. Firebase Authentication authorizes `localhost`, `shwayfit.app`, and `shwayfit-f7f0b.web.app` for this flow.
 

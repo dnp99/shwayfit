@@ -26,7 +26,7 @@ export function SignIn() {
   const [isTrustedDevice, setIsTrustedDevice] = useState(false)
   const isInteractiveSignIn = useRef(false)
   const isCompletingSignIn = useRef(false)
-  const completeSignIn = useCallback(async (user: User) => {
+  const completeSignIn = useCallback(async (user: User, resetSessionDeadline = false) => {
     if (isCompletingSignIn.current) return
     isCompletingSignIn.current = true
     const token = await user.getIdToken()
@@ -37,7 +37,7 @@ export function SignIn() {
       throw new Error('ShwayFit could not verify this sign-in. Please try again.')
     }
     await response.json()
-    beginFirebaseAuthSession()
+    beginFirebaseAuthSession({ reset: resetSessionDeadline })
     // Keep the existing Firebase Auth instance alive through the handoff. A
     // document reload can observe the persistence store before it has flushed
     // the new Google session and incorrectly return the trainer to sign-in.
@@ -54,7 +54,7 @@ export function SignIn() {
         // an auth observer initializes a no-user state on the return page.
         const redirectResult = await getRedirectResult(auth)
         if (redirectResult?.user) {
-          await completeSignIn(redirectResult.user)
+          await completeSignIn(redirectResult.user, true)
           return
         }
         unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -98,7 +98,7 @@ export function SignIn() {
         // always notified new route subscribers. Wait for that notification so
         // the authenticated route cannot immediately observe `null` and loop.
         await waitForAuthenticatedUser(auth, credential.user)
-        await completeSignIn(credential.user)
+        await completeSignIn(credential.user, true)
       } catch (popupError: unknown) {
         if (typeof popupError === 'object' && popupError !== null && 'code' in popupError && popupError.code === 'auth/popup-blocked') {
           await signInWithRedirect(auth, provider)
